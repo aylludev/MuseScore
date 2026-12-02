@@ -92,7 +92,7 @@ int main(int argc, char** argv)
         qputenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "5000");
     }
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     if (qEnvironmentVariable("MU_QT_QPA_PLATFORM") != "offscreen") {
         qputenv("QT_QPA_PLATFORMTHEME", "gtk3");
     }

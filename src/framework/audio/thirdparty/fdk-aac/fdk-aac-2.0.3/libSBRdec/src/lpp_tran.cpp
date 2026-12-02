@@ -118,7 +118,7 @@ amm-info@iis.fraunhofer.de
   \sa lppTransposer(), main_audio.cpp, sbr_scale.h, \ref documentationOverview
 */
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && defined(FDK_AOSP_BUILD) /* ScoreApp: log/log.h is AOSP-only */
 #include "log/log.h"
 #endif
 
@@ -334,7 +334,7 @@ void lppTransposer(
       }
     }
   }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && defined(FDK_AOSP_BUILD) /* ScoreApp: log/log.h is AOSP-only */
   else {
     // Safetynet logging
     android_errorWriteLog(0x534e4554, "112160868");
@@ -930,7 +930,7 @@ void lppTransposerHBE(
       FDKmemclear(&qmfBufferImag[i][targetStopBand], memSize);
     }
   }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && defined(FDK_AOSP_BUILD) /* ScoreApp: log/log.h is AOSP-only */
   else {
     // Safetynet logging
     android_errorWriteLog(0x534e4554, "112160868");
