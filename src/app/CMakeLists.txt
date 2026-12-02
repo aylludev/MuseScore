@@ -81,6 +81,9 @@ elseif(OS_IS_WASM)
 
     set(EXECUTABLE_NAME MuseScoreStudio)
 
+elseif(OS_IS_ANDROID)
+    # qt_add_executable produces a shared library packaged by androiddeployqt
+
 elseif(OS_IS_FBSD)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -L /usr/local/lib -lasound -lpthread")
 
@@ -422,6 +425,9 @@ elseif(OS_IS_WASM)
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Install js api..."
     )
+
+elseif(OS_IS_ANDROID)
+    # Packaging is done by androiddeployqt (apk target), no install step
 
 else()
     message(FATAL_ERROR "Unsupported Platform: ${CMAKE_HOST_SYSTEM_NAME}")
