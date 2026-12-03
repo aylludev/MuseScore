@@ -431,10 +431,12 @@ elseif(OS_IS_ANDROID)
     # share/ is copied into ${SCOREAPP_ANDROID_PACKAGE_DIR}/assets/share by scripts/deploy-android.sh
     set(SCOREAPP_ANDROID_PACKAGE_DIR "${CMAKE_BINARY_DIR}/android-package" CACHE PATH "Android package source dir")
     file(MAKE_DIRECTORY "${SCOREAPP_ANDROID_PACKAGE_DIR}/assets")
+    set(SCOREAPP_APP_ID "org.scoreapp.app" CACHE STRING "Android application id")
+    set(SCOREAPP_APP_NAME "ScoreApp" CACHE STRING "Android launcher label")
     set_target_properties(MuseScoreStudio PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${SCOREAPP_ANDROID_PACKAGE_DIR}"
-        QT_ANDROID_PACKAGE_NAME "org.scoreapp.spike"
-        QT_ANDROID_APP_NAME "ScoreApp spike"
+        QT_ANDROID_PACKAGE_NAME "${SCOREAPP_APP_ID}"
+        QT_ANDROID_APP_NAME "${SCOREAPP_APP_NAME}"
         QT_ANDROID_MIN_SDK_VERSION 29
     )
 
