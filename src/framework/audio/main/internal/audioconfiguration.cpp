@@ -61,6 +61,8 @@ void AudioConfiguration::init()
 
 #if defined(Q_OS_WIN)
     settings()->setDefaultValue(AUDIO_API_KEY, Val("WASAPI"));
+#elif defined(Q_OS_ANDROID)
+    settings()->setDefaultValue(AUDIO_API_KEY, Val("Null"));
 #elif defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
     settings()->setDefaultValue(AUDIO_API_KEY, Val("ALSA"));
 #elif defined(Q_OS_MACOS)
