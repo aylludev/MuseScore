@@ -69,9 +69,14 @@ static void app_init_qrc()
 int main(int argc, char** argv)
 {
 #ifndef MUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT
+#ifdef Q_OS_ANDROID
+    // Let Android record a tombstone: the callback logs to a console nobody reads and exits.
+    (void)crashCallback;
+#else
     signal(SIGSEGV, crashCallback);
     signal(SIGILL, crashCallback);
     signal(SIGFPE, crashCallback);
+#endif
 #endif
 
     // ====================================================
