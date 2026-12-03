@@ -81,6 +81,9 @@ elseif(OS_IS_WASM)
 
     set(EXECUTABLE_NAME MuseScoreStudio)
 
+elseif(OS_IS_ANDROID)
+    # qt_add_executable produces a shared library packaged by androiddeployqt
+
 elseif(OS_IS_FBSD)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -L /usr/local/lib -lasound -lpthread")
 
@@ -421,6 +424,18 @@ elseif(OS_IS_WASM)
         COMMAND node ${PROJECT_SOURCE_DIR}/src/web/appjs/install.js ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Install js api..."
+    )
+
+elseif(OS_IS_ANDROID)
+    # Packaging is done by androiddeployqt (apk target), no install step.
+    # share/ is copied into ${SCOREAPP_ANDROID_PACKAGE_DIR}/assets/share by scripts/deploy-android.sh
+    set(SCOREAPP_ANDROID_PACKAGE_DIR "${CMAKE_BINARY_DIR}/android-package" CACHE PATH "Android package source dir")
+    file(MAKE_DIRECTORY "${SCOREAPP_ANDROID_PACKAGE_DIR}/assets")
+    set_target_properties(MuseScoreStudio PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${SCOREAPP_ANDROID_PACKAGE_DIR}"
+        QT_ANDROID_PACKAGE_NAME "org.scoreapp.spike"
+        QT_ANDROID_APP_NAME "ScoreApp spike"
+        QT_ANDROID_MIN_SDK_VERSION 29
     )
 
 else()

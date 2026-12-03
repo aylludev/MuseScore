@@ -193,6 +193,41 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
 endif()
 
 ###########################################
+# CONFIGURE: Android App (ScoreApp spike)
+###########################################
+if(BUILD_CONFIGURATION STREQUAL "APP-ANDROID")
+    set(MUE_CONFIGURATION_IS_APP ON)
+    set(MUE_GENERAL_APP ON)
+    set(MUSE_MODULE_AUDIO_WORKMODE 3) # driver callback + worker rpc
+
+    set(QT_ADD_LINGUISTTOOLS OFF)
+    set(QT_QPROCESS_SUPPORTED OFF)
+
+    set(MUSE_ENABLE_UNIT_TESTS OFF)
+    set(MUE_ENABLE_CONSOLEAPP OFF)
+
+    # Desktop-only or proprietary-service modules
+    set(MUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT OFF)
+    set(MUSE_MODULE_UPDATE OFF)
+    set(MUSE_MODULE_CLOUD OFF)
+    set(MUSE_MODULE_MUSESAMPLER OFF)
+    set(MUSE_MODULE_VST OFF)
+    set(MUSE_MODULE_AUDIOPLUGINS OFF)
+    set(MUSE_MODULE_NETWORK OFF)
+    set(MUSE_MODULE_LEARN OFF)
+    set(MUSE_MODULE_AUTOBOT OFF)
+    set(MUSE_MODULE_TOURS OFF)
+    set(MUSE_MODULE_MULTIWINDOWS OFF)
+    set(MUSE_MODULE_AUDIO_JACK OFF)
+    set(MUSE_MODULE_AUDIO_PIPEWIRE OFF)
+    set(MUE_BUILD_MUSESOUNDS_MODULE OFF)
+
+    # Spike-only: platform backends not available on Android yet
+    set(MUSE_MODULE_MIDI OFF)
+    set(MUSE_MODULE_MIDIREMOTE OFF)
+endif()
+
+###########################################
 # CONFIGURE: VTest
 ###########################################
 if(BUILD_CONFIGURATION STREQUAL "VTEST")
