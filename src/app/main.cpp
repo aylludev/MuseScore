@@ -36,6 +36,40 @@
 
 #include "log.h"
 
+#ifdef Q_OS_MACOS
+#include <execinfo.h>
+#endif
+
+#ifdef Q_OS_ANDROID
+#include <android/log.h>
+#include <thread>
+#include <unistd.h>
+
+// ScoreApp spike: forward stdout/stderr (where the Muse logger writes) to logcat, tag "mscore".
+static void redirectStdioToLogcat()
+{
+    static int pfd[2];
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    if (pipe(pfd) != 0) {
+        return;
+    }
+    dup2(pfd[1], STDOUT_FILENO);
+    dup2(pfd[1], STDERR_FILENO);
+    std::thread([]() {
+        char buf[1024];
+        ssize_t n;
+        while ((n = read(pfd[0], buf, sizeof(buf) - 1)) > 0) {
+            if (buf[n - 1] == '\n') {
+                --n;
+            }
+            buf[n] = 0;
+            __android_log_write(ANDROID_LOG_INFO, "mscore", buf);
+        }
+    }).detach();
+}
+#endif
+
 #ifndef MUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT
 static void crashCallback(int signum)
 {
@@ -52,6 +86,13 @@ static void crashCallback(int signum)
         break;
     }
     LOGE() << "Oops! Application crashed with signal: [" << signum << "] " << signame << "-" << sigdescript;
+#ifdef Q_OS_MACOS
+    {   // ScoreApp spike: dump a backtrace to stderr
+        void* frames[64];
+        int count = backtrace(frames, 64);
+        backtrace_symbols_fd(frames, count, 2);
+    }
+#endif
     exit(EXIT_FAILURE);
 }
 
@@ -68,10 +109,22 @@ static void app_init_qrc()
 
 int main(int argc, char** argv)
 {
+#ifdef Q_OS_ANDROID
+    redirectStdioToLogcat();
+#endif
+
 #ifndef MUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT
-    signal(SIGSEGV, crashCallback);
-    signal(SIGILL, crashCallback);
-    signal(SIGFPE, crashCallback);
+    // ScoreApp spike: let the OS produce native crash reports (Android tombstones,
+    // macOS .ips) instead of swallowing the signal.
+#ifndef Q_OS_ANDROID
+    if (!getenv("SCOREAPP_NATIVE_CRASH")) {
+        signal(SIGSEGV, crashCallback);
+        signal(SIGILL, crashCallback);
+        signal(SIGFPE, crashCallback);
+    }
+#else
+    (void)crashCallback;
+#endif
 #endif
 
     // ====================================================

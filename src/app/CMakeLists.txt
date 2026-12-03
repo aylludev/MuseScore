@@ -427,7 +427,16 @@ elseif(OS_IS_WASM)
     )
 
 elseif(OS_IS_ANDROID)
-    # Packaging is done by androiddeployqt (apk target), no install step
+    # Packaging is done by androiddeployqt (apk target), no install step.
+    # share/ is copied into ${SCOREAPP_ANDROID_PACKAGE_DIR}/assets/share by scripts/deploy-android.sh
+    set(SCOREAPP_ANDROID_PACKAGE_DIR "${CMAKE_BINARY_DIR}/android-package" CACHE PATH "Android package source dir")
+    file(MAKE_DIRECTORY "${SCOREAPP_ANDROID_PACKAGE_DIR}/assets")
+    set_target_properties(MuseScoreStudio PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${SCOREAPP_ANDROID_PACKAGE_DIR}"
+        QT_ANDROID_PACKAGE_NAME "org.scoreapp.spike"
+        QT_ANDROID_APP_NAME "ScoreApp spike"
+        QT_ANDROID_MIN_SDK_VERSION 29
+    )
 
 else()
     message(FATAL_ERROR "Unsupported Platform: ${CMAKE_HOST_SYSTEM_NAME}")

@@ -76,6 +76,9 @@ QString GlobalConfiguration::resolveAppDataPath() const
     return dir.absolutePath() + "/";
 #elif defined(Q_OS_WASM)
     return "/files/share";
+#elif defined(Q_OS_ANDROID)
+    // ScoreApp spike: share/ is packaged as APK assets (read-only)
+    return "assets:/share/";
 #else
     // Try relative path (needed for portable AppImage and non-standard installations)
     QDir dir(QCoreApplication::applicationDirPath() + QString("/../share/" MUSE_APP_INSTALL_NAME));
