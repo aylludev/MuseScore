@@ -71,6 +71,10 @@
 #include "platform/win/waitabletimer.h"
 #endif
 
+#ifdef Q_OS_ANDROID
+#include "internal/platform/android/androidlogdest.h"
+#endif
+
 #include "log.h"
 
 using namespace muse;
@@ -166,7 +170,11 @@ void GlobalModule::onPreInit(const IApplication::RunMode& mode)
 
     //! Console
     if (mode == IApplication::RunMode::GuiApp || muse::runtime::isDebug()) {
+#ifdef Q_OS_ANDROID
+        logger->addDest(new AndroidLogDest(LogLayout("${type|5} | ${thread|15} | ${tag|15} | ${message}")));
+#else
         logger->addDest(new ConsoleLogDest(LogLayout("${time} | ${type|5} | ${thread|15} | ${tag|15} | ${message}")));
+#endif
     }
 
     //! Log file

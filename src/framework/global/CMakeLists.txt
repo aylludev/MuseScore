@@ -262,6 +262,12 @@ else()
         )
         find_library(AppKit NAMES AppKit)
         target_link_libraries(muse_global PRIVATE ${AppKit})
+    elseif(OS_IS_ANDROID)
+        target_sources(muse_global PRIVATE
+            internal/platform/android/androidlogdest.cpp
+            internal/platform/android/androidlogdest.h
+        )
+        target_link_libraries(muse_global PRIVATE log)
     elseif(OS_IS_WIN)
         target_sources(muse_global PRIVATE
             internal/platform/win/wininteractivehelper.cpp
