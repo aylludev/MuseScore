@@ -24,6 +24,8 @@
 #include "modularity/ioc.h"
 
 #include "authorizationservicestub.h"
+#include "musescorecomservicestub.h"
+#include "musescorecomconvertservicestub.h"
 
 using namespace muse;
 using namespace muse::cloud;
@@ -36,5 +38,8 @@ std::string CloudModule::moduleName() const
 
 void CloudModule::registerExports()
 {
-    ioc()->registerExport<IAuthorizationService>(moduleName(), new AuthorizationServiceStub());
+    auto authorization = std::make_shared<AuthorizationServiceStub>();
+    ioc()->registerExport<IAuthorizationService>(moduleName(), authorization);
+    ioc()->registerExport<IMuseScoreComService>(moduleName(), std::make_shared<MuseScoreComServiceStub>(
+                                                    authorization, std::make_shared<MuseScoreComConvertServiceStub>()));
 }
