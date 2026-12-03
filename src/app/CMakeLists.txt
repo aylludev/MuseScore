@@ -428,7 +428,7 @@ elseif(OS_IS_WASM)
 
 elseif(OS_IS_ANDROID)
     # Packaging is done by androiddeployqt (apk target), no install step.
-    # share/ is copied into ${SCOREAPP_ANDROID_PACKAGE_DIR}/assets/share by scripts/deploy-android.sh
+    # share/ is copied into ${SCOREAPP_ANDROID_PACKAGE_DIR}/assets/share by scripts/build-android.sh
     set(SCOREAPP_ANDROID_PACKAGE_DIR "${CMAKE_BINARY_DIR}/android-package" CACHE PATH "Android package source dir")
     file(MAKE_DIRECTORY "${SCOREAPP_ANDROID_PACKAGE_DIR}/assets")
     set(SCOREAPP_APP_ID "org.scoreapp.app" CACHE STRING "Android application id")
@@ -438,6 +438,10 @@ elseif(OS_IS_ANDROID)
         QT_ANDROID_PACKAGE_NAME "${SCOREAPP_APP_ID}"
         QT_ANDROID_APP_NAME "${SCOREAPP_APP_NAME}"
         QT_ANDROID_MIN_SDK_VERSION 29
+        # Pinned so local and CI builds compile against the same SDK, not whatever is newest installed.
+        QT_ANDROID_COMPILE_SDK_VERSION 36
+        QT_ANDROID_TARGET_SDK_VERSION 36
+        QT_ANDROID_SDK_BUILD_TOOLS_REVISION 36.0.0
     )
 
 else()
