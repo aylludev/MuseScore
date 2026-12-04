@@ -27,6 +27,10 @@
 #include "engraving/infrastructure/mscio.h"
 #include "projecterrors.h"
 
+#ifdef Q_OS_ANDROID
+#include "platform/android/androiddocumentbridge.h"
+#endif
+
 using namespace muse;
 using namespace mu::project;
 
@@ -125,7 +129,13 @@ RetVal<muse::io::path_t> OpenSaveProjectScenario::askLocalPath(INotationProjectP
         return make_ret(Ret::Code::Cancel);
     }
 
-    if (!engraving::isMuseScoreFile(io::suffix(selectedPath))) {
+    bool isDocumentUri = false;
+#ifdef Q_OS_ANDROID
+    // A content:// URI's text need not end in the file name; it is saved as .mscz via a working copy.
+    isDocumentUri = AndroidDocumentBridge::isContentUri(selectedPath);
+#endif
+
+    if (!isDocumentUri && !engraving::isMuseScoreFile(io::suffix(selectedPath))) {
         // Then it must be that the user is trying to save a mscx file.
         // At the selected path, a folder will be created,
         // and inside the folder, a mscx file will be created.
@@ -133,7 +143,9 @@ RetVal<muse::io::path_t> OpenSaveProjectScenario::askLocalPath(INotationProjectP
         selectedPath = selectedPath.appendingComponent(io::filename(selectedPath)).appendingSuffix(engraving::MSCX);
     }
 
-    configuration()->setLastSavedProjectsPath(io::dirpath(selectedPath));
+    if (!isDocumentUri) {
+        configuration()->setLastSavedProjectsPath(io::dirpath(selectedPath));
+    }
 
     return RetVal<muse::io::path_t>::make_ok(selectedPath);
 }

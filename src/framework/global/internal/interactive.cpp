@@ -47,6 +47,17 @@
 
 using namespace muse;
 
+#ifdef Q_OS_LINUX // the QML file dialog branches below; Android defines Q_OS_LINUX too
+//! A file dialog returns a URL. Local files become paths; anything else (Android
+//! Storage Access Framework content:// URIs) is kept as the URI, which toLocalFile()
+//! would turn into an empty string, i.e. "cancelled".
+static QString pathFromDialogResult(const QString& result)
+{
+    const QUrl url = QUrl::fromUserInput(result);
+    return url.isLocalFile() || url.isEmpty() ? url.toLocalFile() : url.toString();
+}
+#endif
+
 IInteractive::ButtonData Interactive::buttonData(Button b) const
 {
     constexpr bool accent = true;
@@ -326,8 +337,10 @@ async::Promise<io::path_t> Interactive::selectOpeningFile(const std::string& tit
     return async::make_promise<io::path_t>([promise, this](auto resolve, auto reject) {
         async::Promise<Val> mut = promise;
         mut.onResolve(this, [resolve](const Val& val) {
-            (void)resolve(QUrl::fromUserInput(val.toQString()).toLocalFile());
+            LOGI() << "open dialog result: " << val.toQString();
+            (void)resolve(pathFromDialogResult(val.toQString()));
         }).onReject(this, [resolve, reject](int code, const std::string& err) {
+            LOGI() << "open dialog rejected: " << code << " " << err;
             (void)reject(code, err);
         });
         return async::Promise<io::path_t>::Result::unchecked();
@@ -351,7 +364,7 @@ io::path_t Interactive::selectOpeningFileSync(const std::string& title, const io
         return io::path_t();
     }
 
-    return QUrl::fromUserInput(rv.val.toQString()).toLocalFile();
+    return pathFromDialogResult(rv.val.toQString());
 #endif
 }
 
@@ -383,7 +396,7 @@ io::paths_t Interactive::selectOpeningFilesSync(const std::string& title, const 
     io::paths_t paths;
     paths.reserve(urls.size());
     for (const Val& url : urls) {
-        paths.emplace_back(QUrl::fromUserInput(url.toQString()).toLocalFile());
+        paths.emplace_back(pathFromDialogResult(url.toQString()));
     }
 
     return paths;
@@ -409,7 +422,7 @@ io::path_t Interactive::selectSavingFileSync(const std::string& title, const io:
         return io::path_t();
     }
 
-    return QUrl::fromUserInput(rv.val.toQString()).toLocalFile();
+    return pathFromDialogResult(rv.val.toQString());
 #endif
 }
 
@@ -429,7 +442,7 @@ io::path_t Interactive::selectDirectory(const std::string& title, const io::path
         return io::path_t();
     }
 
-    return QUrl::fromUserInput(rv.val.toQString()).toLocalFile();
+    return pathFromDialogResult(rv.val.toQString());
 #endif
 }
 

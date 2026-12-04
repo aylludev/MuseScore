@@ -41,6 +41,10 @@
 #include "projecterrors.h"
 #include "projectextensionpoints.h"
 
+#ifdef Q_OS_ANDROID
+#include "platform/android/androiddocumentbridge.h"
+#endif
+
 #include "log.h"
 
 using namespace mu;
@@ -244,8 +248,24 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
         m_isProjectProcessing = false;
     };
 
+#ifdef Q_OS_ANDROID
+    // Documents picked through the system file picker are opened from a local working copy.
+    muse::io::path_t localPath = givenPath;
+    LOGI() << "openProject: " << givenPath;
+    if (AndroidDocumentBridge::isContentUri(givenPath)) {
+        RetVal<muse::io::path_t> imported = AndroidDocumentBridge::instance().importDocument(givenPath);
+        if (!imported.ret) {
+            LOGE() << "failed to import document " << givenPath << ": " << imported.ret.toString();
+            return imported.ret;
+        }
+        localPath = imported.val;
+    }
+#else
+    const muse::io::path_t& localPath = givenPath;
+#endif
+
     //! Step 1. Take absolute path
-    muse::io::path_t actualPath = fileSystem()->absoluteFilePath(givenPath);
+    muse::io::path_t actualPath = fileSystem()->absoluteFilePath(localPath);
     if (actualPath.empty()) {
         // We assume that a valid path has been specified to this method
         return make_ret(Ret::Code::UnknownError);
@@ -998,9 +1018,34 @@ bool ProjectActionsController::saveProjectLocally(const muse::io::path_t& filePa
         ret = extensionsProvider()->performPoint(EXEC_ONPRE_PROJECT_SAVE);
     }
 
-    if (ret) {
-        ret = project->save(filePath, saveMode, createBackup);
+    muse::io::path_t savePath = filePath;
+#ifdef Q_OS_ANDROID
+    // Save As to a picked document: save the working copy, then export it below.
+    if (AndroidDocumentBridge::isContentUri(filePath)) {
+        RetVal<muse::io::path_t> working = AndroidDocumentBridge::instance().workingPathForNewDocument(filePath);
+        if (!working.ret) {
+            warnScoreCouldnotBeSaved(working.ret);
+            return false;
+        }
+        savePath = working.val;
     }
+#endif
+
+    if (ret) {
+        ret = project->save(savePath, saveMode, createBackup);
+    }
+
+#ifdef Q_OS_ANDROID
+    if (ret) {
+        const muse::io::path_t workingPath = savePath.empty() ? project->path() : savePath;
+        ret = AndroidDocumentBridge::instance().exportDocument(workingPath);
+        if (!ret) {
+            LOGE() << "failed to export " << workingPath << ": " << ret.toString();
+            warnScoreCouldnotBeSaved(ret);
+            return false;
+        }
+    }
+#endif
 
     if (!ret) {
         LOGE() << ret.toString();

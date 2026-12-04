@@ -118,6 +118,11 @@ elseif (OS_IS_WIN)
         internal/platform/windows/windowsrecentfilescontroller.cpp
         internal/platform/windows/windowsrecentfilescontroller.h
     )
+elseif (OS_IS_ANDROID)
+    target_sources(project PRIVATE
+        internal/platform/android/androiddocumentbridge.cpp
+        internal/platform/android/androiddocumentbridge.h
+    )
 endif()
 
 target_link_libraries(project PRIVATE notation)
