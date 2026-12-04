@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QCoreApplication>
@@ -45,47 +46,77 @@ static QString bridgeIndexPath()
     return bridgeDocumentsRoot() + "/index.json";
 }
 
-//! Opens a document through ContentResolver. Qt's content:// file engine doesn't ask for
-//! "wt", and some providers then don't truncate: a shorter save leaves stale bytes at the end.
-static int bridgeOpenDocumentFd(const QString& uri, const char* mode)
+static QJniObject bridgeContext()
 {
-    QJniEnvironment env;
-    QJniObject context = QNativeInterface::QAndroidApplication::context();
-    QJniObject resolver = context.callObjectMethod("getContentResolver", "()Landroid/content/ContentResolver;");
-    QJniObject jUri = QJniObject::callStaticObjectMethod("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
-                                                         QJniObject::fromString(uri).object<jstring>());
-    QJniObject pfd = resolver.callObjectMethod("openFileDescriptor",
-                                               "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;",
-                                               jUri.object(), QJniObject::fromString(QString::fromLatin1(mode)).object<jstring>());
-    if (env.checkAndClearExceptions() || !pfd.isValid()) {
-        LOGE() << "cannot open document " << uri << " with mode " << mode;
-        return -1;
-    }
-    return pfd.callMethod<jint>("detachFd");
+    return QNativeInterface::QAndroidApplication::context();
 }
 
+//! Writes through ScoreAppDocuments.write: ContentResolver "wt" (truncates, so a shorter save
+//! leaves no stale tail) and a real close, which cloud providers need to upload the file.
 static Ret bridgeWriteDocument(const QString& uri, const QByteArray& data)
 {
-    const int fd = bridgeOpenDocumentFd(uri, "wt");
-    if (fd < 0) {
-        return make_ret(Ret::Code::UnknownError, std::string("cannot open document for writing"));
+    QJniEnvironment env;
+    jbyteArray bytes = env->NewByteArray(data.size());
+    if (!bytes) {
+        env.checkAndClearExceptions();
+        return make_ret(Ret::Code::UnknownError, std::string("not enough memory to save"));
     }
-    QFile out;
-    if (!out.open(fd, QIODevice::WriteOnly, QFileDevice::AutoCloseHandle)) {
-        LOGE() << "cannot write document " << uri << ": " << out.errorString();
-        return make_ret(Ret::Code::UnknownError, out.errorString().toStdString());
-    }
-    const qint64 written = out.write(data);
-    const bool flushed = out.flush();
-    out.close();
-    if (written != data.size() || !flushed) {
-        LOGE() << "short write to " << uri << ": " << written << " of " << data.size() << " bytes";
-        return make_ret(Ret::Code::UnknownError, std::string("short write"));
+    env->SetByteArrayRegion(bytes, 0, data.size(), reinterpret_cast<const jbyte*>(data.constData()));
+    const bool ok = QJniObject::callStaticMethod<jboolean>(
+        "org/scoreapp/app/ScoreAppDocuments", "write", "(Landroid/content/Context;Ljava/lang/String;[B)Z",
+        bridgeContext().object(), QJniObject::fromString(uri).object<jstring>(), bytes);
+    env->DeleteLocalRef(bytes);
+    if (env.checkAndClearExceptions() || !ok) {
+        LOGE() << "cannot write document " << uri;
+        return make_ret(Ret::Code::UnknownError, std::string("cannot write the document"));
     }
     return make_ok();
 }
 
-static Ret bridgeCopyFile(const QString& from, const QString& to)
+static void bridgePersistPermission(const QString& uri)
+{
+    QJniEnvironment env;
+    QJniObject::callStaticMethod<void>("org/scoreapp/app/ScoreAppDocuments", "persist",
+                                       "(Landroid/content/Context;Ljava/lang/String;)V",
+                                       bridgeContext().object(), QJniObject::fromString(uri).object<jstring>());
+    env.checkAndClearExceptions();
+}
+
+//! Streams a document into a local file in chunks, so a large file never sits in memory whole.
+static Ret bridgeImportFile(const QString& from, const QString& to)
+{
+    QFile in(from);
+    if (!in.open(QIODevice::ReadOnly)) {
+        LOGE() << "cannot read " << from << ": " << in.errorString();
+        return make_ret(Ret::Code::UnknownError, in.errorString().toStdString());
+    }
+    QSaveFile out(to);
+    if (!out.open(QIODevice::WriteOnly)) {
+        LOGE() << "cannot write " << to << ": " << out.errorString();
+        return make_ret(Ret::Code::UnknownError, out.errorString().toStdString());
+    }
+    constexpr qint64 CHUNK = 1024 * 1024;
+    while (!in.atEnd()) {
+        const QByteArray chunk = in.read(CHUNK);
+        if (chunk.isEmpty() && in.error() != QFileDevice::NoError) {
+            LOGE() << "read error on " << from << ": " << in.errorString();
+            out.cancelWriting();
+            return make_ret(Ret::Code::UnknownError, in.errorString().toStdString());
+        }
+        if (out.write(chunk) != chunk.size()) {
+            LOGE() << "short write to " << to << ": " << out.errorString();
+            out.cancelWriting();
+            return make_ret(Ret::Code::UnknownError, std::string("short write"));
+        }
+    }
+    if (!out.commit()) {
+        LOGE() << "cannot commit " << to << ": " << out.errorString();
+        return make_ret(Ret::Code::UnknownError, out.errorString().toStdString());
+    }
+    return make_ok();
+}
+
+static Ret bridgeExportFile(const QString& from, const QString& uri)
 {
     QFile in(from);
     if (!in.open(QIODevice::ReadOnly)) {
@@ -93,23 +124,11 @@ static Ret bridgeCopyFile(const QString& from, const QString& to)
         return make_ret(Ret::Code::UnknownError, in.errorString().toStdString());
     }
     const QByteArray data = in.readAll();
-
-    if (to.startsWith(QLatin1String("content://"))) {
-        return bridgeWriteDocument(to, data);
+    if (data.size() != in.size()) {
+        LOGE() << "short read of " << from;
+        return make_ret(Ret::Code::UnknownError, std::string("short read"));
     }
-
-    QFile out(to);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        LOGE() << "cannot write " << to << ": " << out.errorString();
-        return make_ret(Ret::Code::UnknownError, out.errorString().toStdString());
-    }
-    const qint64 written = out.write(data);
-    out.close();
-    if (written != data.size()) {
-        LOGE() << "short write to " << to << ": " << written << " of " << data.size() << " bytes";
-        return make_ret(Ret::Code::UnknownError, std::string("short write"));
-    }
-    return make_ok();
+    return bridgeWriteDocument(uri, data);
 }
 
 AndroidDocumentBridge& AndroidDocumentBridge::instance()
@@ -128,19 +147,28 @@ bool AndroidDocumentBridge::isContentUri(const io::path_t& path)
     return path.toQString().startsWith(QLatin1String("content://"));
 }
 
-io::path_t AndroidDocumentBridge::workingPathFor(const io::path_t& uri) const
+QString AndroidDocumentBridge::documentFileName(const io::path_t& uri)
 {
-    const QString uriStr = uri.toQString();
-    const QString hash = QString::fromLatin1(QCryptographicHash::hash(uriStr.toUtf8(), QCryptographicHash::Sha1).toHex());
-
-    QString name = QFileInfo(uriStr).fileName(); // the document's display name for content URIs
+    QString name = QFileInfo(uri.toQString()).fileName(); // the document's display name for content URIs
     if (name.isEmpty() || name.contains('/') || name.contains(':')) {
         name = QStringLiteral("score");
     }
     if (QFileInfo(name).suffix().isEmpty()) {
         name += QStringLiteral(".mscz");
     }
-    return io::path_t(bridgeDocumentsRoot() + "/" + hash + "/" + name);
+    return name;
+}
+
+io::path_t AndroidDocumentBridge::workingPathFor(const io::path_t& uri) const
+{
+    const QString uriStr = uri.toQString();
+    const QString hash = QString::fromLatin1(QCryptographicHash::hash(uriStr.toUtf8(), QCryptographicHash::Sha1).toHex());
+    return io::path_t(bridgeDocumentsRoot() + "/" + hash + "/" + documentFileName(uri));
+}
+
+bool AndroidDocumentBridge::isWorkingPath(const io::path_t& path)
+{
+    return path.toQString().startsWith(bridgeDocumentsRoot() + "/");
 }
 
 RetVal<io::path_t> AndroidDocumentBridge::importDocument(const io::path_t& uri)
@@ -148,13 +176,16 @@ RetVal<io::path_t> AndroidDocumentBridge::importDocument(const io::path_t& uri)
     const io::path_t working = workingPathFor(uri);
     QDir().mkpath(QFileInfo(working.toQString()).absolutePath());
 
-    Ret ret = bridgeCopyFile(uri.toQString(), working.toQString());
+    Ret ret = bridgeImportFile(uri.toQString(), working.toQString());
     if (!ret) {
         return ret;
     }
 
+    bridgePersistPermission(uri.toQString());
     m_uriByWorkingPath[working.toStdString()] = uri.toStdString();
-    store();
+    if (!store()) {
+        return make_ret(Ret::Code::UnknownError, std::string("cannot record the document"));
+    }
     return RetVal<io::path_t>::make_ok(working);
 }
 
@@ -163,8 +194,11 @@ RetVal<io::path_t> AndroidDocumentBridge::workingPathForNewDocument(const io::pa
     const io::path_t working = workingPathFor(uri);
     QDir().mkpath(QFileInfo(working.toQString()).absolutePath());
 
+    bridgePersistPermission(uri.toQString());
     m_uriByWorkingPath[working.toStdString()] = uri.toStdString();
-    store();
+    if (!store()) {
+        return make_ret(Ret::Code::UnknownError, std::string("cannot record the document"));
+    }
     return RetVal<io::path_t>::make_ok(working);
 }
 
@@ -181,9 +215,14 @@ Ret AndroidDocumentBridge::exportDocument(const io::path_t& workingPath)
 {
     std::optional<io::path_t> uri = documentUriFor(workingPath);
     if (!uri) {
-        return make_ok(); // not a document-backed file: nothing to export
+        if (isWorkingPath(workingPath)) {
+            // A working copy whose document is unknown: saving it alone would leave the document stale.
+            LOGE() << "no document recorded for " << workingPath;
+            return make_ret(Ret::Code::UnknownError, std::string("the original document is unknown"));
+        }
+        return make_ok(); // an ordinary local file: nothing to export
     }
-    return bridgeCopyFile(workingPath.toQString(), uri->toQString());
+    return bridgeExportFile(workingPath.toQString(), uri->toQString());
 }
 
 void AndroidDocumentBridge::load()
@@ -198,19 +237,20 @@ void AndroidDocumentBridge::load()
     }
 }
 
-void AndroidDocumentBridge::store() const
+bool AndroidDocumentBridge::store() const
 {
     QJsonObject obj;
     for (const auto& [working, uri] : m_uriByWorkingPath) {
         obj.insert(QString::fromStdString(working), QString::fromStdString(uri));
     }
     QDir().mkpath(bridgeDocumentsRoot());
-    QFile f(bridgeIndexPath());
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    // Atomic: a full disk or a crash mid-write keeps the previous index instead of an empty one.
+    QSaveFile f(bridgeIndexPath());
+    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(obj).toJson()) < 0 || !f.commit()) {
         LOGE() << "cannot write document index: " << f.errorString();
-        return;
+        return false;
     }
-    f.write(QJsonDocument(obj).toJson());
+    return true;
 }
 
 static std::function<void(const QString&)> s_openDocumentHandler;
@@ -247,7 +287,7 @@ void AndroidDocumentBridge::setOpenDocumentHandler(std::function<void(const QStr
 Ret AndroidDocumentBridge::shareFile(const io::path_t& path, const std::string& mime)
 {
     QJniEnvironment env;
-    QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    QJniObject activity = bridgeContext();
     const bool ok = QJniObject::callStaticMethod<jboolean>(
         "org/scoreapp/app/ScoreAppShare", "share", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
         activity.object(), QJniObject::fromString(path.toQString()).object<jstring>(),

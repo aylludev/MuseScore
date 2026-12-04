@@ -272,13 +272,31 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
     // Documents picked through the system file picker are opened from a local working copy.
     muse::io::path_t localPath = givenPath;
     LOGI() << "openProject: " << givenPath;
+    AndroidDocumentBridge& bridge = AndroidDocumentBridge::instance();
     if (AndroidDocumentBridge::isContentUri(givenPath)) {
-        RetVal<muse::io::path_t> imported = AndroidDocumentBridge::instance().importDocument(givenPath);
+        // Check the format by name first: an unsupported (maybe huge) file is never copied.
+        if (!isFileSupported(muse::io::path_t(AndroidDocumentBridge::documentFileName(givenPath)))) {
+            interactive()->error(muse::trc("project", "Cannot open this file"),
+                                 muse::trc("project", "This file is not a score, or its format is not supported."));
+            return make_ret(Err::UnsupportedUrl);
+        }
+        RetVal<muse::io::path_t> imported = bridge.importDocument(givenPath);
         if (!imported.ret) {
             LOGE() << "failed to import document " << givenPath << ": " << imported.ret.toString();
+            interactive()->error(muse::trc("project", "Cannot open this file"),
+                                 muse::trc("project", "The file could not be read."));
             return imported.ret;
         }
         localPath = imported.val;
+    } else if (std::optional<muse::io::path_t> uri = bridge.documentUriFor(givenPath)) {
+        // Reopened from Recent: the document may have changed elsewhere since the copy was made,
+        // so take its current content. If it can't be read, keep working on the copy.
+        RetVal<muse::io::path_t> imported = bridge.importDocument(*uri);
+        if (imported.ret) {
+            localPath = imported.val;
+        } else {
+            LOGW() << "document " << *uri << " unreadable, opening the working copy: " << imported.ret.toString();
+        }
     }
 #else
     const muse::io::path_t& localPath = givenPath;
@@ -1083,7 +1101,7 @@ bool ProjectActionsController::saveProjectLocally(const muse::io::path_t& filePa
             IInteractive::ButtonData cancelBtn = interactive()->buttonData(IInteractive::Button::Cancel);
             const int btn = interactive()->errorSync(
                 muse::trc("project/save", "Your score could not be saved"),
-                muse::trc("project/save", "The file can no longer be written to. Save the score to another location to keep your changes."),
+                muse::trc("project/save", "ScoreApp can't write to this file. Save the score to another location to keep your changes."),
                 { saveAsBtn, cancelBtn }, saveAsBtn.btn).button();
             if (btn == SAVE_AS_BTN_ID) {
                 async::Async::call(this, [this]() {

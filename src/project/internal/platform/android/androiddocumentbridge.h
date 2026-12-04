@@ -45,6 +45,10 @@ public:
     //! Working path for a document that is about to be written for the first time (Save As).
     muse::RetVal<muse::io::path_t> workingPathForNewDocument(const muse::io::path_t& uri);
 
+    //! The file name a document's working copy gets (its display name), without copying anything.
+    static QString documentFileName(const muse::io::path_t& uri);
+    static bool isWorkingPath(const muse::io::path_t& path);
+
     std::optional<muse::io::path_t> documentUriFor(const muse::io::path_t& workingPath) const;
 
     //! Writes the working copy's bytes to its document and checks the full size was written.
@@ -62,7 +66,7 @@ private:
 
     muse::io::path_t workingPathFor(const muse::io::path_t& uri) const;
     void load();
-    void store() const;
+    bool store() const;
 
     std::map<std::string, std::string> m_uriByWorkingPath;
 };
