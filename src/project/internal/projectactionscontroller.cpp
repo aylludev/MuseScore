@@ -23,6 +23,9 @@
 
 #include <QBuffer>
 #include <QEventLoop>
+#include <QDir>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QTemporaryFile>
 #include <QUrl>
@@ -101,6 +104,10 @@ void ProjectActionsController::init()
     dispatcher()->reg(this, "file-share-audio", this, &ProjectActionsController::shareAudio);
 
     dispatcher()->reg(this, "file-export", this, &ProjectActionsController::exportScore);
+#ifdef Q_OS_ANDROID
+    dispatcher()->reg(this, "share-score", [this]() { shareScore(false); });
+    dispatcher()->reg(this, "share-score-pdf", [this]() { shareScore(true); });
+#endif
     dispatcher()->reg(this, "file-convert-to-score", this, &ProjectActionsController::convertFileToScore);
 
     dispatcher()->reg(this, "print", this, &ProjectActionsController::printScore);
@@ -2027,6 +2034,52 @@ async::Promise<io::path_t> ProjectActionsController::selectScoreOpeningFile() co
                                       muse::trc("project", "MuseScore backup files") + " (*.mscz~)" };
 
     return interactive()->selectOpeningFile(muse::trc("project", "Open"), configuration()->defaultOpenProjectsPath(), filter);
+}
+
+void ProjectActionsController::shareScore(bool asPdf)
+{
+#ifdef Q_OS_ANDROID
+    INotationProjectPtr project = currentNotationProject();
+    if (!project) {
+        return;
+    }
+
+    // A fresh copy in the app's files dir, which ScoreApp's FileProvider serves to the receiving app.
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/share";
+    QDir(dir).removeRecursively();
+    QDir().mkpath(dir);
+
+    QString name = project->displayName();
+    name.replace(QRegularExpression(QStringLiteral("[/\\\\:*?\"<>|]")), QStringLiteral("_"));
+    if (name.isEmpty()) {
+        name = QStringLiteral("score");
+    }
+    const muse::io::path_t path = dir + "/" + name + (asPdf ? ".pdf" : ".mscz");
+
+    bool ok = false;
+    if (asPdf) {
+        ok = exportProjectScenario()->exportScores({ project->masterNotation()->notation() }, path,
+                                                   INotationWriter::UnitType::PER_PART, false);
+    } else {
+        Ret ret = project->save(path, SaveMode::SaveCopy);
+        if (!ret) {
+            LOGE() << "share: cannot write " << path << ": " << ret.toString();
+        }
+        ok = ret;
+    }
+
+    if (!ok || !fileSystem()->exists(path)) {
+        warnScoreCouldnotBeSaved(muse::trc("project", "The score could not be prepared for sharing."));
+        return;
+    }
+
+    Ret ret = AndroidDocumentBridge::shareFile(path, asPdf ? "application/pdf" : "application/x-musescore");
+    if (!ret) {
+        interactive()->error(muse::trc("project", "Cannot share this score"), ret.text());
+    }
+#else
+    UNUSED(asPdf);
+#endif
 }
 
 bool ProjectActionsController::hasSelection() const

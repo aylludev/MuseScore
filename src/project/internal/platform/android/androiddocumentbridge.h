@@ -52,6 +52,9 @@ public:
 
     //! Delivers documents that other apps open with ScoreApp (VIEW intents) to handler,
     //! on the main thread, including the one the app was cold-started with.
+    //! Opens the Android share sheet for a file inside the app's files dir.
+    static muse::Ret shareFile(const muse::io::path_t& path, const std::string& mime);
+
     static void setOpenDocumentHandler(std::function<void(const QString& uri)> handler);
 
 private:

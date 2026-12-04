@@ -210,6 +210,10 @@ MenuItem* AppMenuModel::makeFileMenu()
         makeSeparator(),
         makeMenuItem("file-convert-to-score"),
         makeMenuItem("file-export"),
+#ifdef Q_OS_ANDROID
+        makeMenuItem("share-score"),
+        makeMenuItem("share-score-pdf"),
+#endif
         makeSeparator(),
         makeMenuItem("project-properties"),
         makeMenuItem("parts", TranslatableString("action", "Parts…")),

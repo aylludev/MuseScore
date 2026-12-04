@@ -219,6 +219,7 @@ private:
     muse::Ret openPageIfNeed(muse::Uri pageUri);
 
     void exportScore();
+    void shareScore(bool asPdf);
     void printScore();
 
     bool hasSelection() const;

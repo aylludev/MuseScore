@@ -243,3 +243,18 @@ void AndroidDocumentBridge::setOpenDocumentHandler(std::function<void(const QStr
     // From now on the activity calls openDocument directly; this also delivers the cold-start intent.
     QJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "nativeReady", "()V");
 }
+
+Ret AndroidDocumentBridge::shareFile(const io::path_t& path, const std::string& mime)
+{
+    QJniEnvironment env;
+    QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    const bool ok = QJniObject::callStaticMethod<jboolean>(
+        "org/scoreapp/app/ScoreAppShare", "share", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
+        activity.object(), QJniObject::fromString(path.toQString()).object<jstring>(),
+        QJniObject::fromString(QString::fromStdString(mime)).object<jstring>());
+    if (env.checkAndClearExceptions() || !ok) {
+        LOGE() << "cannot share " << path;
+        return make_ret(Ret::Code::UnknownError, std::string("No app could receive the file."));
+    }
+    return make_ok();
+}
