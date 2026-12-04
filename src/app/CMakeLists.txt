@@ -317,6 +317,7 @@ endif()
 install(TARGETS MuseScoreStudio
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION bin
+    LIBRARY DESTINATION lib # Android: the app is a module library; CMake < 4 has no default for it
 )
 
 ###########################################
