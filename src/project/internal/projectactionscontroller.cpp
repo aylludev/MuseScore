@@ -71,6 +71,13 @@ void ProjectActionsController::init()
     dispatcher()->reg(this, "file-new", this, &ProjectActionsController::newProject);
     dispatcher()->reg(this, "file-open", this, &ProjectActionsController::openProject);
 
+#ifdef Q_OS_ANDROID
+    // Scores opened with ScoreApp from other apps take the normal open flow.
+    AndroidDocumentBridge::setOpenDocumentHandler([this](const QString& uri) {
+        dispatcher()->dispatch("file-open", ActionData::make_arg1<QUrl>(QUrl(uri)));
+    });
+#endif
+
     dispatcher()->reg(this, "file-close", [this]() {
         auto anyInstanceWithoutProject = multiwindowsProvider()->isHasWindowWithoutProject();
         bool ok = closeOpenedProject();
@@ -228,6 +235,12 @@ Ret ProjectActionsController::openProject(const ProjectFile& file)
         return openMuseScoreUrl(file.url);
     }
 
+#ifdef Q_OS_ANDROID
+    if (file.url.scheme() == QLatin1String("content")) {
+        return openProject(muse::io::path_t(file.url.toString()), file.displayNameOverride);
+    }
+#endif
+
     return make_ret(Err::UnsupportedUrl);
 }
 
@@ -287,6 +300,12 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
     if (globalContext()->currentProject()) {
 #ifdef Q_OS_ANDROID
         // One window only: replace the current score (asking to save it) instead of a new instance.
+        // Reject files that can't be opened first, so they never close the current score.
+        if (!isFileSupported(actualPath)) {
+            interactive()->error(muse::trc("project", "Cannot open this file"),
+                                 muse::trc("project", "This file is not a score, or its format is not supported."));
+            return make_ret(Err::UnsupportedUrl);
+        }
         if (!closeOpenedProject(false /*goToHome*/)) {
             return make_ret(Ret::Code::Cancel);
         }

@@ -17,9 +17,12 @@
  */
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
+
+#include <QString>
 
 #include "global/io/path.h"
 #include "global/types/retval.h"
@@ -46,6 +49,10 @@ public:
 
     //! Writes the working copy's bytes to its document and checks the full size was written.
     muse::Ret exportDocument(const muse::io::path_t& workingPath);
+
+    //! Delivers documents that other apps open with ScoreApp (VIEW intents) to handler,
+    //! on the main thread, including the one the app was cold-started with.
+    static void setOpenDocumentHandler(std::function<void(const QString& uri)> handler);
 
 private:
     AndroidDocumentBridge();

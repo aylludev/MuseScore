@@ -24,6 +24,7 @@
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QCoreApplication>
+#include <QMetaObject>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
@@ -210,4 +211,35 @@ void AndroidDocumentBridge::store() const
         return;
     }
     f.write(QJsonDocument(obj).toJson());
+}
+
+static std::function<void(const QString&)> s_openDocumentHandler;
+
+static void deliverOpenDocument(JNIEnv* env, jclass, jstring juri)
+{
+    const QString uri = QJniObject(juri).toString();
+    Q_UNUSED(env);
+    QMetaObject::invokeMethod(qApp, [uri]() {
+        LOGI() << "open document from intent: " << uri;
+        if (s_openDocumentHandler) {
+            s_openDocumentHandler(uri);
+        }
+    }, Qt::QueuedConnection);
+}
+
+void AndroidDocumentBridge::setOpenDocumentHandler(std::function<void(const QString& uri)> handler)
+{
+    s_openDocumentHandler = std::move(handler);
+
+    static const char* ACTIVITY_CLASS = "org/scoreapp/app/ScoreAppActivity";
+    QJniEnvironment env;
+    const JNINativeMethod methods[] = {
+        { "openDocument", "(Ljava/lang/String;)V", reinterpret_cast<void*>(deliverOpenDocument) },
+    };
+    if (!env.registerNativeMethods(ACTIVITY_CLASS, methods, 1)) {
+        LOGE() << "cannot register " << ACTIVITY_CLASS << ".openDocument";
+        return;
+    }
+    // From now on the activity calls openDocument directly; this also delivers the cold-start intent.
+    QJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "nativeReady", "()V");
 }
