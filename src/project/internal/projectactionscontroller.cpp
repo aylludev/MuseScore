@@ -285,6 +285,14 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
     //! Step 4. Check, if a any project is already open in the current window,
     //! then create a new instance
     if (globalContext()->currentProject()) {
+#ifdef Q_OS_ANDROID
+        // One window only: replace the current score (asking to save it) instead of a new instance.
+        if (!closeOpenedProject(false /*goToHome*/)) {
+            return make_ret(Ret::Code::Cancel);
+        }
+    }
+    if (globalContext()->currentProject()) {
+#endif
         QStringList args;
         args << actualPath.toQString();
 
@@ -1041,7 +1049,21 @@ bool ProjectActionsController::saveProjectLocally(const muse::io::path_t& filePa
         ret = AndroidDocumentBridge::instance().exportDocument(workingPath);
         if (!ret) {
             LOGE() << "failed to export " << workingPath << ": " << ret.toString();
-            warnScoreCouldnotBeSaved(ret);
+            // The score is safe in the working copy, but the document itself is unreachable:
+            // keep the score marked as unsaved so closing it still asks.
+            project->markAsUnsaved();
+            IInteractive::ButtonData saveAsBtn(SAVE_AS_BTN_ID, muse::trc("project/save", "Save as…"), true /*accent*/);
+            saveAsBtn.role = IInteractive::ButtonRole::ContinueRole;
+            IInteractive::ButtonData cancelBtn = interactive()->buttonData(IInteractive::Button::Cancel);
+            const int btn = interactive()->errorSync(
+                muse::trc("project/save", "Your score could not be saved"),
+                muse::trc("project/save", "The file can no longer be written to. Save the score to another location to keep your changes."),
+                { saveAsBtn, cancelBtn }, saveAsBtn.btn).button();
+            if (btn == SAVE_AS_BTN_ID) {
+                async::Async::call(this, [this]() {
+                    saveProject(SaveMode::SaveAs);
+                });
+            }
             return false;
         }
     }
