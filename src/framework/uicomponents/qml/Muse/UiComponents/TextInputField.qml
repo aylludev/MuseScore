@@ -240,6 +240,10 @@ FocusScope {
                 if (activeFocus) {
                     navCtrl.requestActive()
                     selectAll()
+                    // Focus is set programmatically (activeFocusOnPress is false), which never opens the soft keyboard
+                    if (Qt.platform.os === "android" && !readOnly) {
+                        Qt.inputMethod.show()
+                    }
                 } else {
                     deselect()
                 }
