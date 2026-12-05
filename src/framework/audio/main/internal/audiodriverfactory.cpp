@@ -52,7 +52,7 @@
 #endif
 
 #ifdef Q_OS_ANDROID
-#include "audio/driver/platform/android/nullaudiodriver.h"
+#include "audio/driver/platform/android/aaudiodriver.h"
 #endif
 
 #include "log.h"
@@ -101,7 +101,7 @@ std::vector<std::string> AudioDriverFactory::availableAudioDrivers() const
 #endif
 
 #ifdef Q_OS_ANDROID
-    names.push_back("Null");
+    names.push_back("AAudio");
     return names;
 #endif
 }
@@ -163,6 +163,6 @@ IAudioDriverPtr AudioDriverFactory::createDriver(const std::string& name) const
 
 #ifdef Q_OS_ANDROID
     UNUSED(name);
-    return std::make_shared<NullAudioDriver>();
+    return std::make_shared<AAudioDriver>();
 #endif
 }
