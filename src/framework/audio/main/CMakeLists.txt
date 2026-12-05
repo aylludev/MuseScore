@@ -64,4 +64,11 @@ else()
     )
 endif()
 
+if (OS_IS_ANDROID)
+    target_sources(muse_audio_main PRIVATE
+        internal/platform/android/androidsoundfontinstaller.cpp
+        internal/platform/android/androidsoundfontinstaller.h
+    )
+endif()
+
 target_link_libraries(muse_audio_main PRIVATE muse_audio_common)

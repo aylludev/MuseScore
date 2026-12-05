@@ -30,6 +30,12 @@
 #include "audio/common/audioutils.h"
 #include "audio/common/rpc/rpcpacker.h"
 
+#ifdef Q_OS_ANDROID
+#include <QStandardPaths>
+
+#include "platform/android/androidsoundfontinstaller.h"
+#endif
+
 #include "log.h"
 
 using namespace muse;
@@ -210,7 +216,21 @@ OutputSpec AudioConfiguration::desiredOutputSpec() const
 io::paths_t AudioConfiguration::soundFontDirectories() const
 {
     io::paths_t paths = userSoundFontDirectories();
+
+#ifdef Q_OS_ANDROID
+    // FluidSynth cannot read assets:/, so use a copy of the bundled soundfonts in app storage
+    static const io::path_t installedSoundFontsDir = AndroidSoundFontInstaller::installBundledSoundFonts(
+        globalConfiguration()->appDataPath() + "/sound",
+        io::path_t(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/sound"));
+    if (!installedSoundFontsDir.empty()) {
+        paths.push_back(installedSoundFontsDir);
+    } else {
+        LOGE() << "failed to install bundled soundfonts, falling back to " << globalConfiguration()->appDataPath();
+        paths.push_back(globalConfiguration()->appDataPath());
+    }
+#else
     paths.push_back(globalConfiguration()->appDataPath());
+#endif
 
     return paths;
 }
