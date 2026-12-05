@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <QMetaObject>
+
 #include "modularity/ioc.h"
 #include "async/asyncable.h"
 #include "actions/iactionsdispatcher.h"
@@ -268,5 +270,7 @@ private:
     std::unique_ptr<OnlineSoundsController> m_onlineSoundsController;
 
     bool m_measureInputLag = false;
+
+    QMetaObject::Connection m_appStateConnection;
 };
 }

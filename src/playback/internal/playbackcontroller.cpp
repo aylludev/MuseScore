@@ -21,6 +21,8 @@
  */
 #include "playbackcontroller.h"
 
+#include <QGuiApplication>
+
 #include "async/notifylist.h"
 
 #include "modularity/ioc.h"
@@ -104,7 +106,12 @@ PlaybackController::PlaybackController(const muse::modularity::ContextPtr& iocCt
 {
 }
 
-PlaybackController::~PlaybackController() = default;
+PlaybackController::~PlaybackController()
+{
+    if (m_appStateConnection) {
+        QObject::disconnect(m_appStateConnection);
+    }
+}
 
 void PlaybackController::init()
 {
@@ -166,6 +173,18 @@ void PlaybackController::init()
     });
 
     m_measureInputLag = configuration()->shouldMeasureInputLag();
+
+#ifdef Q_OS_ANDROID
+    // The audio driver stops its stream in the background; pause too, so playback
+    // does not resume by itself when the app returns
+    m_appStateConnection = QObject::connect(qApp, &QGuiApplication::applicationStateChanged, qApp,
+                                            [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationSuspended && isPlaying()) {
+            LOGI() << "Application suspended, pausing playback";
+            pause(/*select*/ false);
+        }
+    });
+#endif
 }
 
 void PlaybackController::updateCurrentTempo()
