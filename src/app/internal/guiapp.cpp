@@ -405,6 +405,10 @@ muse::modularity::ContextPtr GuiApp::setupNewContext()
     // Transparency will be removed after the page loads.
     m_window = dynamic_cast<QQuickWindow*>(obj);
     m_window->setOpacity(0.01);
+#ifdef Q_OS_ANDROID
+    // Qt for Android only resizes maximized or full-screen windows when the screen rotates
+    m_window->setWindowStates(Qt::WindowMaximized);
+#endif
     m_window->setVisible(true);
 
     startupScenario()->runAfterSplashScreen();
